@@ -390,6 +390,27 @@ class TicketCloseView(discord.ui.View):
         await _do_close(interaction.channel, interaction.user, interaction)
 
 
+# Хвост причины удаления канала: его читает verify-бот и платит лапки хелперу.
+COIN_MARKER = "roet-coin:"
+
+
+def _close_reason(closer, info: dict, ticket_id: int) -> str:
+    """Причина удаления тикет-канала.
+
+    Если на тикет отвечал стафф — дописываем «roet-coin:<helper>:<ticket>».
+    Verify-бот ловит это в журнале аудита и начисляет лапки. Один тикет — один раз.
+    """
+    reason = f"Тикет закрыт {closer}"
+    try:
+        helper_id = int(info.get("answered_by_id") or 0)
+        author_id = int(info.get("user_id") or 0)
+    except (TypeError, ValueError):
+        return reason
+    if helper_id <= 0 or helper_id == author_id:
+        return reason
+    return f"{reason} · {COIN_MARKER}{helper_id}:{int(ticket_id)}"
+
+
 async def _do_close(channel: discord.TextChannel, closer: discord.Member, interaction=None):
     data = load(TICKETS_FILE, {})
     info = data.get(str(channel.id))
@@ -470,7 +491,7 @@ async def _do_close(channel: discord.TextChannel, closer: discord.Member, intera
     import asyncio
     await asyncio.sleep(5)
     try:
-        await channel.delete(reason=f"Тикет закрыт {closer}")
+        await channel.delete(reason=_close_reason(closer, info, channel.id))
     except discord.HTTPException:
         pass
 
